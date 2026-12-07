@@ -19,9 +19,11 @@ def process(df: pd.DataFrame, settings: dict):
     for code,mask,msg in [('GRID_AND_GEN',gridgen,'Grid and generator are both supplying energy.'),('FUEL_HIGH',fuelhigh,'Fuel use exceeds 0.45 L/kWh.')]:
         for i in d.index[mask]: flags.append((i,code,'warning',msg))
     # Repeated non-zero exact values on each meter, 8 or more consecutive intervals.
+    interval_steps=pd.to_datetime(d.ts,errors='coerce').diff().eq(pd.Timedelta(minutes=15)) if 'ts' in d else pd.Series(True,index=d.index)
     for c in energy:
         valid=d[c].notna() & d[c].ne(0)
-        groups=(~valid | d[c].ne(d[c].shift())).cumsum()
+        continued=(d[c].eq(d[c].shift()) & interval_steps)
+        groups=(~valid | ~continued).cumsum()
         for _,ix in d[valid].groupby(groups[valid]).groups.items():
             if len(ix)>=8:
                 for i in ix: flags.append((i,'STUCK_METER','warning',f'{c} remained at the same value for at least 8 intervals.'))

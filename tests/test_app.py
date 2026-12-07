@@ -108,3 +108,45 @@ def test_validation_panel():
         assert report['balance_flags']==0
         assert len(report['checks'])==33
         assert all(item['passed'] for item in report['checks'])
+
+def test_monthly_baseline_uses_monthly_estimate():
+    from app.main import summary_for
+    d=build(); d=d[d.ts.dt.month==12]; out,_=process(d,settings())
+    result=summary_for(out,'2027-12')
+    assert result['baseline_period_bill_usd']==11931/12
+    assert result['actual_bill_usd']==round(11931/12-result['savings_usd'],2)
+    assert result['baseline_period_tco2e']==25.28/12
+
+def test_stuck_meter_requires_consecutive_quarter_hours():
+    readings=pd.DataFrame({
+        'ts':pd.date_range('2028-01-01',periods=8,freq='15min'),
+        'grid_status':['up']*8,'e_grid_kwh':[1.0]*8,'e_gen_kwh':[0.0]*8,
+        'e_pv_kwh':[0.0]*8,'e_load_kwh':[1.0]*8,'fuel_l':[0.0]*8,
+    })
+    _,flags=process(readings,settings())
+    stuck=[f for f in flags if f[1]=='STUCK_METER']
+    assert len(stuck)==16
+    readings.loc[4:,'ts']+=pd.Timedelta(minutes=15)
+    _,flags=process(readings,settings())
+    assert not [f for f in flags if f[1]=='STUCK_METER']
+
+def test_upload_csv_reports_quality_and_gap_placeholders(tmp_path,monkeypatch):
+    import app.db as db
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.setattr(db,'DATA_DIR',tmp_path)
+    monkeypatch.setattr(db,'DB_PATH',tmp_path/'upload-test.sqlite3')
+    csv=('ts,grid_status,e_grid_kwh,e_gen_kwh,e_pv_kwh,e_load_kwh,pv_available_kwh,fuel_l\n'
+         '2028-01-01T00:00:00,up,0.5,0,0,0.5,0,0\n'
+         '2028-01-01T00:30:00,down,0,2,0.5,2.4,0.5,0.63\n')
+    with TestClient(app) as client:
+        response=client.post('/api/upload',files={'file':('readings.csv',csv,'text/csv')})
+        assert response.status_code==200
+        result=response.json()
+        assert result['accepted']==2
+        assert result['placeholders_created']==1
+        assert result['results'][1]['tag']=='excluded'
+        assert any(f['code']=='BALANCE' for f in result['results'][1]['flags'])
+        assert client.get('/api/summary?period=2027-13').status_code==400
+        assert client.get('/api/flags?month=2027-13').status_code==422
+        assert client.post('/api/readings',json={'ts':'2028-02-01T00:00:00','source':'simulated'}).status_code==422

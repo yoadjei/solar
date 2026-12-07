@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import asyncio, json, io, os
+import re
 import pandas as pd
 from fastapi import FastAPI, HTTPException, UploadFile, File, Body
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
@@ -11,6 +12,7 @@ from app.engine.attribution import process
 from app.sim.simulate import build, dispatch
 
 ROOT=Path(__file__).resolve().parent.parent
+MAX_INGEST_READINGS=5000
 events: asyncio.Queue=asyncio.Queue()
 replay={'running':False,'date':'2027-12-10','cursor':0,'cut':False,'fault':False,'task':None}
 BASE_COLS=['ts','grid_status','e_grid_kwh','e_gen_kwh','e_pv_kwh','e_load_kwh','pv_available_kwh','fuel_l','true_tag']
@@ -58,10 +60,16 @@ def summary_for(d,period):
     hours=len(d)*.25; monitoring=s['monitoring_kit_w']*hours/1000*s['grid_ef_kg_per_kwh']
     errors=d.tag.eq('excluded') if 'tag' in d else pd.Series(False,index=d.index)
     valid=len(d)-int(errors.sum()); gridcut=d.grid_status.eq('up')
-    expected=35040 if period=='2027' else (pd.Period(period,freq='M').days_in_month*96 if len(period)==7 else max(len(d),1))
+    if period=='2027':expected=35040
+    elif re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',period):expected=pd.Period(period,freq='M').days_in_month*96
+    elif re.fullmatch(r'\d{4}-\d{2}-\d{2}',period):expected=96
+    else:expected=max(len(d),1)
     outage_count=int(((~gridcut) & gridcut.shift(1,fill_value=True)).sum())
     savings_usd=numeric('savings_ghs').sum()/s['fx_ghs_per_usd']
-    return {'period':period,'intervals':len(d),'solar_available_kwh':round(available.sum(),2),'solar_used_kwh':round(pv.sum(),2),'solar_pct_load':round(pv.sum()/max(numeric('e_load_kwh').sum(),1)*100,1),'self_consumption_pct':round(pv.sum()/max(available.sum(),1)*100,1),'grid_displaced_kwh':round(numeric('grid_kwh_avoided').sum(),2),'diesel_displaced_kwh':round(numeric('diesel_kwh_avoided').sum(),2),'diesel_l_avoided':round(numeric('diesel_l_avoided').sum(),2),'fuel_used_l':round(numeric('fuel_l').sum(),2),'solar_during_outages_kwh':round(float(pv.where(~gridcut,0).sum()),2),'baseline_grid_kwh':round(float(numeric('e_load_kwh').where(gridcut,0).sum()),2),'baseline_gen_kwh':round(float(numeric('e_load_kwh').where(~gridcut,0).sum()),2),'grid_kwh':round(numeric('e_grid_kwh').sum(),2),'gen_kwh':round(numeric('e_gen_kwh').sum(),2),'load_kwh':round(numeric('e_load_kwh').sum(),2),'savings_ghs':round(numeric('savings_ghs').sum(),2),'savings_usd':round(savings_usd,2),'grid_savings_usd':round(numeric('grid_kwh_avoided').sum()*s['grid_tariff_ghs_per_kwh']/s['fx_ghs_per_usd'],2),'diesel_savings_usd':round(numeric('diesel_l_avoided').sum()*s['diesel_price_ghs_per_l']/s['fx_ghs_per_usd'],2),'baseline_annual_bill_usd':s['baseline_annual_bill_usd'],'actual_bill_usd':round(s['baseline_annual_bill_usd']-savings_usd,2),'baseline_annual_tco2e':s['baseline_annual_tco2e'],'actual_tco2e':round(s['baseline_annual_tco2e']-(gross-lca-monitoring)/1000,3),'grid_savings_ghs':round(numeric('grid_kwh_avoided').sum()*s['grid_tariff_ghs_per_kwh'],2),'diesel_savings_ghs':round(numeric('diesel_l_avoided').sum()*s['diesel_price_ghs_per_l'],2),'co2_gross_kg':round(gross,2),'grid_co2_kg':round(numeric('grid_kwh_avoided').sum()*s['grid_ef_kg_per_kwh'],2),'diesel_co2_kg':round(numeric('diesel_l_avoided').sum()*s['diesel_ef_kg_per_l'],2),'pv_lca_kg':round(lca,2),'monitoring_kg':round(monitoring,2),'co2_net_kg':round(gross-lca-monitoring,2),'co2_net_t':round((gross-lca-monitoring)/1000,3),'curtailed_kwh':round(max(0,available.sum()-pv.sum()),2),'curtailed_grid_up_kwh':round(float((available-pv).where(gridcut,0).sum()),2),'curtailed_grid_down_kwh':round(float((available-pv).where(~gridcut,0).sum()),2),'tip_kwh':round(float((available-pv).where(gridcut & d.ts.dt.hour.between(10,14),0).sum()),2),'outage_hours':round(float((~gridcut).sum()*.25),2),'outage_events':outage_count,'completeness_pct':round(valid/max(expected,1)*100,2),'excluded_intervals':int(errors.sum())}
+    monthly_period=len(period)==7 and period!='2027'
+    baseline_bill=s['baseline_annual_bill_usd']/12 if monthly_period else s['baseline_annual_bill_usd']
+    baseline_emissions=s['baseline_annual_tco2e']/12 if monthly_period else s['baseline_annual_tco2e']
+    return {'period':period,'intervals':len(d),'solar_available_kwh':round(available.sum(),2),'solar_used_kwh':round(pv.sum(),2),'solar_pct_load':round(pv.sum()/max(numeric('e_load_kwh').sum(),1)*100,1),'self_consumption_pct':round(pv.sum()/max(available.sum(),1)*100,1),'grid_displaced_kwh':round(numeric('grid_kwh_avoided').sum(),2),'diesel_displaced_kwh':round(numeric('diesel_kwh_avoided').sum(),2),'diesel_l_avoided':round(numeric('diesel_l_avoided').sum(),2),'fuel_used_l':round(numeric('fuel_l').sum(),2),'solar_during_outages_kwh':round(float(pv.where(~gridcut,0).sum()),2),'baseline_grid_kwh':round(float(numeric('e_load_kwh').where(gridcut,0).sum()),2),'baseline_gen_kwh':round(float(numeric('e_load_kwh').where(~gridcut,0).sum()),2),'grid_kwh':round(numeric('e_grid_kwh').sum(),2),'gen_kwh':round(numeric('e_gen_kwh').sum(),2),'load_kwh':round(numeric('e_load_kwh').sum(),2),'savings_ghs':round(numeric('savings_ghs').sum(),2),'savings_usd':round(savings_usd,2),'grid_savings_usd':round(numeric('grid_kwh_avoided').sum()*s['grid_tariff_ghs_per_kwh']/s['fx_ghs_per_usd'],2),'diesel_savings_usd':round(numeric('diesel_l_avoided').sum()*s['diesel_price_ghs_per_l']/s['fx_ghs_per_usd'],2),'baseline_annual_bill_usd':s['baseline_annual_bill_usd'],'baseline_period_bill_usd':baseline_bill,'actual_bill_usd':round(baseline_bill-savings_usd,2),'baseline_annual_tco2e':s['baseline_annual_tco2e'],'baseline_period_tco2e':baseline_emissions,'actual_tco2e':round(baseline_emissions-(gross-lca-monitoring)/1000,3),'grid_savings_ghs':round(numeric('grid_kwh_avoided').sum()*s['grid_tariff_ghs_per_kwh'],2),'diesel_savings_ghs':round(numeric('diesel_l_avoided').sum()*s['diesel_price_ghs_per_l'],2),'co2_gross_kg':round(gross,2),'grid_co2_kg':round(numeric('grid_kwh_avoided').sum()*s['grid_ef_kg_per_kwh'],2),'diesel_co2_kg':round(numeric('diesel_l_avoided').sum()*s['diesel_ef_kg_per_l'],2),'pv_lca_kg':round(lca,2),'monitoring_kg':round(monitoring,2),'co2_net_kg':round(gross-lca-monitoring,2),'co2_net_t':round((gross-lca-monitoring)/1000,3),'curtailed_kwh':round(max(0,available.sum()-pv.sum()),2),'curtailed_grid_up_kwh':round(float((available-pv).where(gridcut,0).sum()),2),'curtailed_grid_down_kwh':round(float((available-pv).where(~gridcut,0).sum()),2),'tip_kwh':round(float((available-pv).where(gridcut & d.ts.dt.hour.between(10,14),0).sum()),2),'outage_hours':round(float((~gridcut).sum()*.25),2),'outage_events':outage_count,'completeness_pct':round(valid/max(expected,1)*100,2),'excluded_intervals':int(errors.sum())}
 
 @asynccontextmanager
 async def lifespan(app):
@@ -86,7 +94,7 @@ def site():
 @app.get('/api/summary')
 def summary(period:str='2027'):
     if period=='2027':d=frame()
-    elif len(period)==7:d=frame(period=period)
+    elif re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',period):d=frame(period=period)
     else:raise HTTPException(400,'Use period=2027 or YYYY-MM')
     return summary_for(d,period)
 @app.get('/api/monthly')
@@ -99,6 +107,9 @@ def monthly(year:int=2027):
     return out
 @app.get('/api/intervals')
 def intervals(date:str='2027-12-10'):
+    try:
+        if pd.Timestamp(date).strftime('%Y-%m-%d')!=date:raise ValueError()
+    except Exception:raise HTTPException(422,'date must be a valid YYYY-MM-DD value.')
     d=frame(period=date)
     with connect() as c:
         f=pd.read_sql_query("select r.ts, f.code, f.severity, f.message from flags f join readings r on r.id=f.reading_id where r.ts like ?",c,params=[date+'%'])
@@ -111,6 +122,8 @@ def intervals(date:str='2027-12-10'):
 @app.post('/api/readings')
 def ingest(payload:dict|list=Body(...)):
     items=payload if isinstance(payload,list) else payload.get('readings',[payload])
+    if not isinstance(items,list) or len(items)>MAX_INGEST_READINGS:raise HTTPException(413,f'Ingest up to {MAX_INGEST_READINGS} readings per request.')
+    items=sorted(items,key=lambda x:str(x.get('ts','')) if isinstance(x,dict) else '')
     results=[]
     gaps=[]
     with connect() as c:
@@ -120,9 +133,13 @@ def ingest(payload:dict|list=Body(...)):
                 item.setdefault(key,None)
             if item.get('source')=='replay':table='replay_readings'
             else:table='readings'
-            try:item['ts']=pd.Timestamp(item['ts']).strftime('%Y-%m-%d %H:%M:%S')
+            try:
+                stamp=pd.Timestamp(item['ts'])
+                if stamp.tzinfo is not None:stamp=stamp.tz_convert('UTC').tz_localize(None)
+                if stamp.minute%15 or stamp.second or stamp.microsecond or stamp.nanosecond:raise ValueError()
+                item['ts']=stamp.strftime('%Y-%m-%d %H:%M:%S')
             except Exception:raise HTTPException(422,'Each reading needs a valid ISO-8601 timestamp.')
-            if item.get('source','upload') not in ('simulated','replay','upload'):raise HTTPException(422,'Invalid reading source.')
+            if item.get('source','upload') not in ('replay','upload'):raise HTTPException(422,'source must be upload or replay; simulated readings are generated by the reference simulator.')
             if item.get('grid_status') not in ('up','down',None):raise HTTPException(422,'grid_status must be up or down.')
             for key in ('e_grid_kwh','e_gen_kwh','e_pv_kwh','e_load_kwh','pv_available_kwh','fuel_l'):
                 value=item.get(key)
@@ -150,11 +167,12 @@ def ingest(payload:dict|list=Body(...)):
     return {'accepted':len(results),'placeholders_created':len(gaps),'results':results}
 @app.post('/api/upload')
 async def upload(file:UploadFile=File(...)):
-    if not file.filename.lower().endswith('.csv'):raise HTTPException(415,'Upload a CSV file.')
+    if not file.filename or not file.filename.lower().endswith('.csv'):raise HTTPException(415,'Upload a CSV file.')
     raw=await file.read(25_000_001)
     if len(raw)>25_000_000:raise HTTPException(413,'CSV exceeds the 25 MB upload limit.')
     try:d=pd.read_csv(io.BytesIO(raw))
     except Exception as ex:raise HTTPException(400,f'Invalid CSV: {ex}')
+    if len(d)>MAX_INGEST_READINGS:raise HTTPException(413,f'CSV may contain at most {MAX_INGEST_READINGS} readings.')
     required=set(BASE_COLS)-{'true_tag'}
     if not required.issubset(d.columns):raise HTTPException(422,'CSV is missing required simulator columns.')
     d['source']='upload'
@@ -162,12 +180,13 @@ async def upload(file:UploadFile=File(...)):
     return result
 @app.get('/api/flags')
 def flags(month:str='2027'):
-    with connect() as c:return [dict(r) for r in c.execute('select f.*,r.ts from flags f join readings r on r.id=f.reading_id where r.ts like ? order by r.ts',(month+'%',))]
+    if month!='2027' and not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',month):raise HTTPException(422,'month must be YYYY or YYYY-MM.')
+    with connect() as c:return [dict(r) for r in c.execute('select f.*,r.ts,r.source from flags f join readings r on r.id=f.reading_id where r.ts like ? order by r.ts',(month+'%',))]
 @app.get('/api/validation')
 def validation():
     d=frame(); clean=d[d.source.eq('simulated')]; matched=(clean.tag==clean.true_tag).mean() if len(clean) else 0
     with connect() as c:
-        bal=c.execute("select count(*) from flags where code='BALANCE'").fetchone()[0]
+        bal=c.execute("select count(*) from flags f join readings r on r.id=f.reading_id where f.code='BALANCE' and r.source='simulated'").fetchone()[0]
     annual=summary_for(clean,'2027')
     december=summary_for(clean[clean.ts.dt.month.eq(12)],'2027-12')
     dec10=summary_for(clean[clean.ts.dt.strftime('%Y-%m-%d').eq('2027-12-10')],'2027-12-10')
@@ -210,13 +229,13 @@ def list_reports():
     with connect() as c:return [dict(r) for r in c.execute('select * from reports order by id desc')]
 @app.post('/api/reports/{month}')
 def create_report(month:str,kind:str='sme'):
-    if kind not in ('sme','lender') or len(month)!=7:raise HTTPException(422,'Invalid report kind or month.')
+    if kind not in ('sme','lender') or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',month):raise HTTPException(422,'Report month must be YYYY-MM and kind must be sme or lender.')
     d=frame(period=month); total=summary_for(d,month)
     if not total:raise HTTPException(404,'No readings for that month.')
     total['settings']=settings()
     with connect() as c:
-        total['balance_flags']=c.execute("select count(*) from flags f join readings r on r.id=f.reading_id where f.code='BALANCE' and r.ts like ?",(month+'%',)).fetchone()[0]
-        total['flag_summary']=', '.join(f"{r['code']}: {r['n']}" for r in c.execute("select f.code,count(*) n from flags f join readings r on r.id=f.reading_id where r.ts like ? group by f.code",(month+'%',))) or 'No flags'
+        total['balance_flags']=c.execute("select count(*) from flags f join readings r on r.id=f.reading_id where f.code='BALANCE' and r.source='simulated' and r.ts like ?",(month+'%',)).fetchone()[0]
+        total['flag_summary']=', '.join(f"{r['code']}: {r['n']}" for r in c.execute("select f.code,count(*) n from flags f join readings r on r.id=f.reading_id where r.source='simulated' and r.ts like ? group by f.code",(month+'%',))) or 'No flags'
     total['balance_pass_pct']=round((1-total['balance_flags']/max(total['intervals'],1))*100,2)
     from app.reports.pdf import generate
     path=generate(month,kind,total)
