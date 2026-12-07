@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from pypdf import PdfReader
+from fastapi.testclient import TestClient
 from app.sim.simulate import build, dispatch
 from app.engine.attribution import process
 from app.settings import DEFAULTS
@@ -94,3 +95,14 @@ def test_reports(tmp_path,monkeypatch):
         path=pdf.generate('2027-12',kind,totals)
         reader=PdfReader(path);text='\n'.join(page.extract_text() or '' for page in reader.pages)
         assert 'SIMULATED DATA' in text and len(reader.pages)==1
+
+def test_validation_panel():
+    from app.main import app
+    with TestClient(app) as client:
+        result=client.get('/api/validation')
+        assert result.status_code==200
+        report=result.json()
+        assert report['attribution_accuracy_pct']==100
+        assert report['balance_flags']==0
+        assert len(report['checks'])==33
+        assert all(item['passed'] for item in report['checks'])
