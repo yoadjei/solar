@@ -1,29 +1,44 @@
-# Measured Solar · Team 404
+# Measured Solar
 
-A rule-based solar attribution demo for a simulated food-processing SME in Kumasi, Ghana. Every dashboard and report labels its figures as **SIMULATED DATA – reference site, not a real customer**.
+Measured Solar is a demonstration dashboard that shows how rooftop solar can offset grid electricity and diesel generation at a small business in Kumasi, Ghana.
+
+> **Demonstration only:** all readings, savings, and emissions results are simulated. They do not represent a real customer or a verified installation.
+
+## What you can do
+
+- Review annual and monthly energy, savings, emissions, and data-quality results.
+- Replay a simulated day, cut or restore the grid, and inject a meter fault.
+- Upload a CSV of 15-minute readings and review quality findings.
+- Generate monthly SME and lender PDF reports.
+- Compare calculated results with the reference checks in Settings & Method.
 
 ## Run locally
 
-Requires Python 3.11 or newer. For the offline competition demo, run `prepare-offline.bat` (Windows) or `sh prepare-offline.sh` (macOS/Linux) once while online. Then start with `run.bat` or `sh run.sh`, and open <http://127.0.0.1:8000>.
+Requires Python 3.11 or newer.
 
-For development, install `requirements-dev.txt` and run `python -m pytest -q`. The seeded year and generated PDFs are stored in `data/` locally.
+1. (Optional) To prepare for an offline presentation, run `prepare-offline.bat` on Windows or `sh prepare-offline.sh` on macOS/Linux while connected to the internet.
+2. Start the app with `run.bat` on Windows or `sh run.sh` on macOS/Linux.
+3. Open <http://127.0.0.1:8000>.
 
-The Data Quality screen accepts CSVs up to 5,000 rows; use the downloadable sample as a column guide. Do not upload timestamps that overlap the seeded 2027 reference year. Imported intervals are quality-checked and reported separately from the reference dashboard totals.
+Stop the server with Ctrl+C.
 
-## Deploy to Vercel
+## Import readings
 
-The repository is configured for Vercel's Python FastAPI runtime. Import `yoadjei/solar` from GitHub in Vercel, keep the project root at the repository root, and deploy. Vercel detects the FastAPI app at `app/main.py`; `vercel.json` sets a 60-second function limit for replay streaming and bundles the local dashboard assets.
+Use the sample CSV available from the Data Quality screen as a format guide. Uploads support up to 5,000 rows per file. Imported readings are checked separately and do not change the simulated reference totals. Avoid timestamps that overlap the reference year, 2027.
 
-Vercel Functions have read-only project filesystems; this demo places its SQLite database and generated PDFs under `/tmp`. They work during a warm function instance but are temporary and instance-local: settings, uploaded readings, and generated report history can reset after a cold start or differ across instances. The seeded reference year is rebuilt automatically. Use a hosted database before relying on durable customer data or writes.
+Do not upload customer, confidential, or production meter data to the public demonstration.
 
-## Demo flow
+## Run checks
 
-1. **Overview:** show the annual simulated results and the reference checks.
-2. **Live:** play 10 December at 4×, cut the grid, and inject a meter fault. Faulty intervals are excluded from attributed savings.
-3. **Reports:** generate the December SME statement or lender report.
+Install the development dependencies and run the test suite:
 
-## Design
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
 
-FastAPI serves the dashboard and JSON API. SQLite stores readings, settings, and attribution locally. The deterministic simulator is in `app/sim`; vectorised quality checks and attribution are in `app/engine`; ReportLab creates A4 PDFs. Noto Sans is bundled locally under its SIL Open Font License. Replay readings have their own table so they cannot change the reference-year totals.
+## Deploy on Vercel
 
-The local API reference is available at `/docs`; interactive API documentation is disabled on Vercel. The dashboard's validation panel uses `/api/validation`. GitHub Actions runs the pytest suite on pushes and pull requests.
+Import the `yoadjei/solar` GitHub repository into Vercel and deploy from the repository root. The project includes the Vercel configuration and Python version settings.
+
+The hosted version is for demonstration use. Settings, uploads, and generated reports may reset over time. Use persistent storage and appropriate access controls before adapting the project for real customer data.
