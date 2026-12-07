@@ -168,7 +168,9 @@ def put_settings(payload:dict):
     items=payload.get('settings',payload)
     with connect() as c:
         for k,v in items.items():
-            if not isinstance(v,(int,float)) or not (-1e9<v<1e9):raise HTTPException(422,f'Invalid numeric value for {k}')
+            if isinstance(v,bool) or not isinstance(v,(int,float)) or not (0<=v<1e9):raise HTTPException(422,f'Invalid numeric value for {k}')
+            if k in ('fx_ghs_per_usd','gen_rating_kw','grid_tariff_ghs_per_kwh') and v==0:raise HTTPException(422,f'{k} must be greater than zero.')
+            if k in ('gen_min_fraction','balance_tolerance_pct') and v>1:raise HTTPException(422,f'{k} must be at most one.')
             cur=c.execute('update settings set value=? where key=?',(v,k))
             if cur.rowcount==0:raise HTTPException(404,f'Unknown setting: {k}')
     recompute();return get_settings()
