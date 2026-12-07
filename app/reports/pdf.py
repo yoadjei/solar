@@ -1,11 +1,10 @@
-from pathlib import Path
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor, Color
+from app.db import DATA_DIR
 
-ROOT=Path(__file__).resolve().parents[2]
 def generate(month,kind,data):
-    folder=ROOT/'data'/'reports';folder.mkdir(parents=True,exist_ok=True)
+    folder=DATA_DIR/'reports';folder.mkdir(parents=True,exist_ok=True)
     path=folder/f'{month}-{kind}.pdf'; c=canvas.Canvas(str(path),pagesize=A4)
     w,h=A4
     c.setFillColor(HexColor('#1A6B2E'));c.rect(0,h-82,w,82,fill=1,stroke=0)

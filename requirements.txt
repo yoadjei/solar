@@ -2,9 +2,5 @@ numpy==2.5.3
 pandas==3.0.5
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
-jinja2==3.1.6
 reportlab==4.4.1
 python-multipart==0.0.20
-pytest==8.3.5
-httpx==0.28.1
-pypdf==5.4.0

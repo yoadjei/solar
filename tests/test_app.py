@@ -87,8 +87,10 @@ def test_december_handcheck():
 
 def test_reports(tmp_path,monkeypatch):
     import app.reports.pdf as pdf
+    import app.db as db
     from app.main import summary_for
-    monkeypatch.setattr(pdf,'ROOT',tmp_path)
+    monkeypatch.setattr(db,'DATA_DIR',tmp_path)
+    monkeypatch.setattr(pdf,'DATA_DIR',tmp_path)
     dec=build(); dec=dec[dec.ts.dt.month==12]; out,_=process(dec,settings())
     totals=summary_for(out,'2027-12')
     for kind in ('sme','lender'):

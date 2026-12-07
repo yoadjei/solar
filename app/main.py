@@ -1,12 +1,12 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import asyncio, json, io
+import asyncio, json, io, os
 import pandas as pd
 from fastapi import FastAPI, HTTPException, UploadFile, File, Body
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app.db import connect, initialise, settings
+from app.db import DATA_DIR, connect, initialise, settings
 from app.engine.attribution import process
 from app.sim.simulate import build, dispatch
 
@@ -42,7 +42,9 @@ def seed():
     if count:
         if migrated: recompute()
         return
-    d=build(); d.to_csv(ROOT/'data'/'reference_site_2027.csv',index=False)
+    d=build()
+    if not os.environ.get('VERCEL'):
+        d.to_csv(ROOT/'data'/'reference_site_2027.csv',index=False)
     with connect() as c:
         rows=[(1,*[str(v) if col=='ts' else (None if pd.isna(v) else (float(v) if col not in ('grid_status','true_tag') else str(v))) for col,v in zip(BASE_COLS,r)]) for r in d[BASE_COLS].itertuples(index=False,name=None)]
         c.executemany("insert into readings(site_id,ts,grid_status,e_grid_kwh,e_gen_kwh,e_pv_kwh,e_load_kwh,pv_available_kwh,fuel_l,source,true_tag) values(?,?,?,?,?,?,?,?,?,'simulated',?)",rows)
@@ -215,7 +217,7 @@ def create_report(month:str,kind:str='sme'):
     return {'download':f'/api/reports/file/{path.name}','path':path.name}
 @app.get('/api/reports/file/{name}')
 def report_file(name:str):
-    path=ROOT/'data'/'reports'/Path(name).name
+    path=DATA_DIR/'reports'/Path(name).name
     if not path.exists():raise HTTPException(404,'Report not found.')
     return FileResponse(path,media_type='application/pdf',filename=path.name)
 
@@ -244,7 +246,7 @@ async def replay_run():
         await events.put({'type':'error','message':str(exc)})
     finally:replay['running']=False;await events.put({'type':'stopped'})
 @app.post('/api/replay/start')
-async def replay_start(date:str='2027-12-10',speed:int=1):
+async def replay_start(date:str='2027-12-10',speed:int=2):
     try:
         requested=pd.Timestamp(date)
         if requested.year!=2027 or requested.strftime('%Y-%m-%d')!=date:raise ValueError()
@@ -255,7 +257,7 @@ async def replay_start(date:str='2027-12-10',speed:int=1):
     while not events.empty():
         try:events.get_nowait()
         except asyncio.QueueEmpty:break
-    replay.update(running=False,date=date,cursor=0,cut=False,fault=False,tick_seconds=1/max(1,min(speed,4)))
+    replay.update(running=False,date=date,cursor=0,cut=False,fault=False,tick_seconds=1/max(2,min(speed,4)))
     try:replay['task']=asyncio.get_running_loop().create_task(replay_run())
     except RuntimeError:raise HTTPException(500,'Replay requires async server context.')
     return {'running':True,'date':date,'speed':speed}

@@ -6,3 +6,4 @@ data/measured_solar.db
 data/measured_solar.db-*
 data/reports/
 .pytest_cache/
+.vercel/

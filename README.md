@@ -1,34 +1,27 @@
 # Measured Solar · Team 404
 
-An offline-capable demonstration platform for auditable 15-minute solar attribution at a simulated food-processing SME in Kumasi, Ghana. All dashboard and report results are labelled **SIMULATED DATA – reference site, not a real customer**.
+A rule-based solar attribution demo for a simulated food-processing SME in Kumasi, Ghana. Every dashboard and report labels its figures as **SIMULATED DATA – reference site, not a real customer**.
 
-## Requirements and start
+## Run locally
 
-Install Python 3.11 or newer. Before travelling to the venue, run `prepare-offline.bat` on Windows or `sh prepare-offline.sh` on macOS/Linux while connected. It downloads pinned wheels into the ignored `wheels/` folder and installs them locally. The one-command launcher then installs from that wheelhouse without internet, generates the deterministic 2027 reference dataset on first launch, initialises SQLite, and starts the dashboard. The application has no runtime network dependencies.
+Requires Python 3.11 or newer. For the offline competition demo, run `prepare-offline.bat` (Windows) or `sh prepare-offline.sh` (macOS/Linux) once while online. Then start with `run.bat` or `sh run.sh`, and open <http://127.0.0.1:8000>.
 
-- Windows: double-click `run.bat` or run it from PowerShell.
-- macOS/Linux: run `sh run.sh`.
-- Open <http://127.0.0.1:8000>. Stop the server with Ctrl+C.
+For development, install `requirements-dev.txt` and run `python -m pytest -q`. The seeded year and generated PDFs are stored in `data/` locally.
 
-The generated database and monthly PDFs live under `data/`; the CSV reference data is `data/reference_site_2027.csv`.
+## Deploy to Vercel
 
-## Demonstration (about 60 seconds)
+The repository is configured for Vercel's Python FastAPI runtime. Import `yoadjei/solar` from GitHub in Vercel, keep the project root at the repository root, and deploy. Vercel detects the FastAPI app at `app/main.py`; `vercel.json` sets a 60-second function limit for replay streaming and bundles the local dashboard assets.
 
-1. **Overview (15 s):** “This is a simulated year for a Kumasi food processor: 88.6% of its solar is used on site, US$7,247 saved, and 13.6 tonnes of CO₂e avoided after subtracting the panels’ own footprint.” The dashboard shows computed values; compare them with the Validation panel before presenting.
-2. **Live Replay (25 s):** open Live, select 4×, and press Play. “Morning: solar replaces ECG power, in green. When the grid fails, the generator starts and solar replaces diesel, capped to keep the generator at or above 7.2 kW.” Use **Cut grid** to trigger the live change.
-3. **Meter fault (10 s):** press **Inject meter fault**. “A meter misreads. The energy balance fails, the interval is excluded, and no unverified savings are counted.”
-4. **Reports (10 s):** open Reports and generate the December SME statement. The lender report is available alongside it.
+Vercel Functions have read-only project filesystems; this demo places its SQLite database and generated PDFs under `/tmp`. They work during a warm function instance but are temporary and instance-local: settings, uploaded readings, and generated report history can reset after a cold start or differ across instances. The seeded reference year is rebuilt automatically. Use a hosted database before relying on durable customer data or writes.
 
-Backup: record a 60-second screen video of the replay, fault injection, and report steps and keep it on the demonstration laptop desktop.
+## Demo flow
 
-## Architecture
+1. **Overview:** show the annual simulated results and the reference checks.
+2. **Live:** play 10 December at 4×, cut the grid, and inject a meter fault. Faulty intervals are excluded from attributed savings.
+3. **Reports:** generate the December SME statement or lender report.
 
-FastAPI serves JSON routes and the bundled local dashboard. SQLite stores site, interval, setting, attribution, flag, and report metadata. The deterministic simulator is isolated in `app/sim`; vectorised quality and attribution rules are in `app/engine`. Reports use ReportLab and require no browser or external service. Replay readings use a separate table because the specified `(site_id, ts)` uniqueness constraint conflicts with writing a second value at the same reference timestamp; replay data cannot alter the reference year totals.
+## Design
 
-## Checks
+FastAPI serves the dashboard and JSON API. SQLite stores readings, settings, and attribution locally. The deterministic simulator is in `app/sim`; vectorised quality checks and attribution are in `app/engine`; ReportLab creates A4 PDFs. Replay readings have their own table so they cannot change the reference-year totals.
 
-Run `python -m pytest -q`. The validation endpoint is `/api/validation`. APIs are documented at `/docs` while the server is running. Settings changes trigger a full recomputation. No real customer readings, credentials, external APIs, fonts, or CDN assets are included.
-
-## Specification notes
-
-The supplied simulator and the expected annual/monthly figures should be compared in the Validation panel and tests. The simulator is the source of data; the application does not adjust outputs to force agreement with reference expectations. Reference data covers 2027, while uploaded and replay readings are kept distinct from the seeded simulation. The simulator holds generator output at its 7.2 kW floor during some outages; the stated eight-interval rule therefore produces `STUCK_METER` warnings for those clean simulated intervals. Warnings do not exclude readings. PDF reports use A4 and include the simulation badge and method summary.
+The API is documented at `/docs`. The full validation report is at `/api/validation`. GitHub Actions runs the pytest suite on pushes and pull requests.
