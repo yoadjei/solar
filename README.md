@@ -4,7 +4,7 @@ An offline-capable demonstration platform for auditable 15-minute solar attribut
 
 ## Requirements and start
 
-Install Python 3.11 or newer. The first launch creates a virtual environment, installs pinned packages, generates the deterministic 2027 reference dataset, initialises SQLite, and starts the local dashboard. Internet is needed once to obtain Python packages; after installation, the application has no runtime network dependencies.
+Install Python 3.11 or newer. Before travelling to the venue, run `prepare-offline.bat` on Windows or `sh prepare-offline.sh` on macOS/Linux while connected. It downloads pinned wheels into the ignored `wheels/` folder and installs them locally. The one-command launcher then installs from that wheelhouse without internet, generates the deterministic 2027 reference dataset on first launch, initialises SQLite, and starts the dashboard. The application has no runtime network dependencies.
 
 - Windows: double-click `run.bat` or run it from PowerShell.
 - macOS/Linux: run `sh run.sh`.
