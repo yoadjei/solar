@@ -1,0 +1,17 @@
+DEFAULTS = {
+"grid_tariff_ghs_per_kwh":(2.2404,"GH¢/kWh","PURC Q4 2026, non-residential 224.04 GHp/kWh"),
+"diesel_price_ghs_per_l":(17.77,"GH¢/L","Pulse Ghana, 16 Sep 2026"),
+"fx_ghs_per_usd":(11.5646,"GH¢/US$","PURC Q4 2026 rate"),
+"grid_ef_kg_per_kwh":(0.413,"kg CO₂/kWh","JICA Climate-FIT v6.0 (2025), Ghana combined margin"),
+"diesel_ef_kg_per_l":(2.6765,"kg CO₂/L","IPCC 2006: 74,100 kg/TJ × 43.0 MJ/kg × 0.84 kg/L ÷ 10⁶"),
+"fuel_l_per_kwh":(0.315,"L/kWh","FW Power chart, 0.30–0.33 midpoint"),
+"pv_lca_g_per_kwh":(41,"g CO₂e/kWh","IPCC AR5 WGIII Annex III, rooftop PV median"),
+"monitoring_kit_w":(30,"W","Team estimate (meters, gateway, router, relay)"),
+"gen_rating_kw":(24,"kW","30 kVA at 0.8 pf"),
+"gen_min_fraction":(0.30,"–","DEIF minimum-load setting"),
+"balance_tolerance_kwh":(0.05,"kWh","per 15-min interval"),
+"balance_tolerance_pct":(0.02,"–","2% of load"),
+"subscription_usd_per_month":(40,"US$","Team 404 price"),
+"baseline_annual_bill_usd":(11931,"US$","Week 1 baseline (lower bound)"),
+"baseline_annual_tco2e":(25.28,"tCO₂e","Week 1 baseline"),
+}
