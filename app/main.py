@@ -68,7 +68,14 @@ async def lifespan(app):
     await asyncio.to_thread(seed)
     yield
 
-app=FastAPI(title='Measured Solar',lifespan=lifespan)
+deployed=bool(os.environ.get('VERCEL'))
+app=FastAPI(
+    title='Measured Solar',
+    lifespan=lifespan,
+    docs_url=None if deployed else '/docs',
+    redoc_url=None if deployed else '/redoc',
+    openapi_url=None if deployed else '/openapi.json',
+)
 app.mount('/static',StaticFiles(directory=ROOT/'app'/'static'),name='static')
 
 @app.get('/',response_class=HTMLResponse)

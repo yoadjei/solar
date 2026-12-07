@@ -24,4 +24,4 @@ Vercel Functions have read-only project filesystems; this demo places its SQLite
 
 FastAPI serves the dashboard and JSON API. SQLite stores readings, settings, and attribution locally. The deterministic simulator is in `app/sim`; vectorised quality checks and attribution are in `app/engine`; ReportLab creates A4 PDFs. Replay readings have their own table so they cannot change the reference-year totals.
 
-The API is documented at `/docs`. The full validation report is at `/api/validation`. GitHub Actions runs the pytest suite on pushes and pull requests.
+The local API reference is available at `/docs`; interactive API documentation is disabled on Vercel. The dashboard's validation panel uses `/api/validation`. GitHub Actions runs the pytest suite on pushes and pull requests.
